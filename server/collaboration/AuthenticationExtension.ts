@@ -1,5 +1,6 @@
 import type {
   Connection,
+  connectedPayload,
   Extension,
   Hocuspocus,
   onAuthenticatePayload,
@@ -19,6 +20,7 @@ import { can } from "@server/policies";
 import RedisAdapter from "@server/storage/redis";
 import { getUserForJWT } from "@server/utils/jwt";
 import { AuthenticationError, InternalError } from "../errors";
+import type { withContext } from "./types";
 
 /**
  * Redis channel that carries access changes to collaboration servers.
@@ -114,6 +116,38 @@ export default class AuthenticationExtension implements Extension {
       user,
       expiresAt,
     };
+  }
+
+  async connected({
+    documentName,
+    socketId,
+    instance,
+    context,
+  }: withContext<connectedPayload>) {
+    const connection = instance.documents
+      .get(documentName)
+      ?.getConnections()
+      .find((item) => item.socketId === socketId);
+    const user = context.user;
+
+    if (!connection || !user) {
+      return;
+    }
+
+    // Access changes published while the connection was being set up could not
+    // reach it, so authorize again now that it is attached.
+    const [, documentId] = documentName.split(".");
+    const document = await Document.findByPk(documentId, {
+      userId: user.id,
+    });
+
+    if (
+      !document ||
+      !can(user, "read", document) ||
+      (!connection.readOnly && !can(user, "update", document))
+    ) {
+      connection.close(AuthorizationChanged);
+    }
   }
 
   async onConfigure({ instance }: onConfigurePayload) {

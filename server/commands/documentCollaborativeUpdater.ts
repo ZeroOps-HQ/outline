@@ -60,6 +60,7 @@ export default async function documentCollaborativeUpdater({
         "content",
         "state",
         "collaboratorIds",
+        "collaboratorSequence",
         "collectionId",
         "deletedAt",
         "editorVersion",
@@ -137,12 +138,26 @@ export default async function documentCollaborativeUpdater({
           ? clientVersion
           : document.editorVersion;
 
+    // Stored with the content so revisions consume exactly the attribution
+    // included in it, whenever their event is processed.
+    const previousSequence = document.collaboratorSequence
+      ? Number(document.collaboratorSequence)
+      : undefined;
+    const collaboratorSequence =
+      collaborators.sequence === undefined
+        ? previousSequence
+        : Math.max(collaborators.sequence, previousSequence ?? 0);
+
     await document.update(
       {
         content,
         state: Buffer.from(state),
         lastModifiedById,
         collaboratorIds,
+        collaboratorSequence:
+          collaboratorSequence === undefined
+            ? null
+            : String(collaboratorSequence),
         editorVersion,
         // Hooks are disabled below, so the revision increment that normally
         // happens in BeforeUpdate must be applied manually.

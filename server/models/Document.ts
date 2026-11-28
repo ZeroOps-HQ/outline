@@ -462,6 +462,15 @@ class Document extends ArchivableModel<
   @Column(DataType.ARRAY(DataType.UUID))
   collaboratorIds: string[];
 
+  /**
+   * The latest collaborator sequence included in the stored content. BIGINT
+   * columns are returned as strings.
+   */
+  @AllowNull
+  @Column(DataType.BIGINT)
+  @SkipChangeset
+  collaboratorSequence: string | null;
+
   /** An array of user IDs that are responsible for this document. */
   @Default([])
   @Column(DataType.ARRAY(DataType.UUID))

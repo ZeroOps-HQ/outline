@@ -38,10 +38,13 @@ export default class RevisionsProcessor extends BaseProcessor {
 
         // Only read attribution included in a persisted snapshot. Revisions
         // created from the API and legacy events have no cutoff and must not
-        // consume pending edits.
+        // consume pending edits. The cutoff is read from the row rather than
+        // the event, as the row may hold a later snapshot than the event's.
         const sequence =
-          event.data && "collaborators" in event.data
-            ? event.data.collaborators
+          event.data &&
+          "collaborators" in event.data &&
+          document.collaboratorSequence
+            ? Number(document.collaboratorSequence)
             : undefined;
         const key = Document.getCollaboratorKey(event.documentId);
 

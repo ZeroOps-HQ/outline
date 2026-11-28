@@ -8,17 +8,32 @@ What must hold:
    describe the same document. For a restore, both equal the restored revision.
 3. An API text update sent without a base revision never discards collaborative edits that were committed
    after the request loaded the document and before it took the row lock.
+4. A revision credits only editors recorded in Redis up to the cutoff sequence of the snapshot it was made
+   from. Editors who edited after that cutoff stay recorded for a later revision. API-made revisions and old
+   events that have no cutoff never remove recorded editors.
+5. Redelivering an event after its revision committed, including after a crash before the Redis cleanup,
+   creates no second revision. Its attribution is used up exactly once.
+6. The queue worker turns each final document-update event into at most one revision and uses the event's
+   collaborator cutoff for attribution.
 
 What we assume:
 
-4. PostgreSQL row locks (NO KEY UPDATE) serialize writers to the same document row, and a waiting transaction
+7. PostgreSQL row locks (NO KEY UPDATE) serialize writers to the same document row, and a waiting transaction
    gives up after the 15 s lock timeout instead of hanging. Foreign-key inserts that only take KEY SHARE do
    not block these writers.
-5. The collaboration server takes the same row lock when it creates the initial state or saves a snapshot.
-6. Requests run inside a database transaction, so the row lock and the deferred notification apply to that
+8. The collaboration server takes the same row lock when it creates the initial state or saves a snapshot.
+9. Requests run inside a database transaction, so the row lock and the deferred notification apply to that
    transaction.
-7. The Hocuspocus Redis extension forwards Yjs updates between collaboration instances that have the same
-   document open. Hocuspocus debounces saves (3 s, at most 10 s) and runs a save when the last client
-   disconnects.
-8. The collaboration server re-reads the database state when it receives a notification, so the notification
-   does not need to carry the change.
+10. The Hocuspocus Redis extension forwards Yjs updates between collaboration instances that have the same
+    document open. Hocuspocus debounces saves (3 s, at most 10 s) and runs a save when the last client
+    disconnects.
+11. The collaboration server re-reads the database state when it receives a notification, so the notification
+    does not need to carry the change.
+12. The background queue may deliver the same event more than once, and may never deliver an event that was
+    not scheduled.
+13. A process can crash at any point between committing a database transaction and the work that follows the
+    commit: scheduling the revision event, publishing the API notification, or cleaning up Redis attribution.
+14. Sequence numbers in the collaborator set increase strictly, so removing everything up to a cutoff never
+    removes an editor recorded after it.
+15. The Redis sorted set of collaborators expires 1 day after its last write, and its contents may be lost if
+    Redis restarts. Sequence numbers come from the Redis server clock.

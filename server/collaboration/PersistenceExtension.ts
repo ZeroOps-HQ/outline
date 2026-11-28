@@ -229,6 +229,14 @@ export default class PersistenceExtension implements Extension {
         clientVersion,
       });
 
+      // The snapshot now includes any state committed by others while saving,
+      // bring the live document up to date with it.
+      const update = Y.encodeStateAsUpdate(
+        snapshot,
+        Y.encodeStateVector(document)
+      );
+      Y.applyUpdate(document, update);
+
       this.persistFailureCounts.delete(documentName);
     } catch (err) {
       const failures = (this.persistFailureCounts.get(documentName) ?? 0) + 1;

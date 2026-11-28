@@ -1,0 +1,20 @@
+server/collaboration in outline/outline
+
+What must hold:
+
+1. Once an API update or a revision restore has committed new collaborative state, it is never thrown away by
+   a later save from a collaboration session, from any instance. This holds even if the pub/sub notification
+   for that write was lost.
+
+What we assume:
+
+2. PostgreSQL row locks (NO KEY UPDATE) serialize writers to the same document row, and a waiting transaction
+   gives up after the 15 s lock timeout instead of hanging. Foreign-key inserts that only take KEY SHARE do
+   not block these writers.
+3. Redis pub/sub delivers at most once. A message published while a collaboration instance's subscriber is
+   disconnected or reconnecting is lost and never replayed.
+4. The Hocuspocus Redis extension forwards Yjs updates between collaboration instances that have the same
+   document open. Hocuspocus debounces saves (3 s, at most 10 s) and runs a save when the last client
+   disconnects.
+5. Merging Yjs updates is commutative and idempotent, so applying the same update twice or out of order gives
+   the same document.

@@ -1,0 +1,24 @@
+server/commands in outline/outline
+
+What must hold:
+
+1. An update sent with a base revision that no longer matches the document is rejected with a conflict and
+   changes nothing. A matching update increases the revision count by exactly 1.
+2. After an API text update or a revision restore, the stored collaborative state and the stored content
+   describe the same document. For a restore, both equal the restored revision.
+3. An API text update sent without a base revision never discards collaborative edits that were committed
+   after the request loaded the document and before it took the row lock.
+
+What we assume:
+
+4. PostgreSQL row locks (NO KEY UPDATE) serialize writers to the same document row, and a waiting transaction
+   gives up after the 15 s lock timeout instead of hanging. Foreign-key inserts that only take KEY SHARE do
+   not block these writers.
+5. The collaboration server takes the same row lock when it creates the initial state or saves a snapshot.
+6. Requests run inside a database transaction, so the row lock and the deferred notification apply to that
+   transaction.
+7. The Hocuspocus Redis extension forwards Yjs updates between collaboration instances that have the same
+   document open. Hocuspocus debounces saves (3 s, at most 10 s) and runs a save when the last client
+   disconnects.
+8. The collaboration server re-reads the database state when it receives a notification, so the notification
+   does not need to carry the change.

@@ -96,17 +96,12 @@ export default async function documentUpdater(
       ...preferences,
     };
   }
-  if (text !== undefined) {
-    document = DocumentHelper.applyMarkdownToDocument(
-      document,
-      await TextHelper.replaceImagesWithAttachments(ctx, text, user, {
-        base64Only: true,
-      }),
-      editMode,
-      findText,
-      user.id
-    );
-  }
+  const markdown =
+    text !== undefined
+      ? await TextHelper.replaceImagesWithAttachments(ctx, text, user, {
+          base64Only: true,
+        })
+      : undefined;
 
   // Serialize concurrent updates to the same document by taking a row-level
   // lock before writing. The wait is already bounded by the transaction's
@@ -114,7 +109,10 @@ export default async function documentUpdater(
   // predicate, so a document modified since that revision matches no row.
   if (transaction) {
     const locked = await Document.unscoped().findOne({
-      attributes: ["id"],
+      attributes:
+        markdown !== undefined
+          ? ["id", "text", "content", "state", "revisionCount"]
+          : ["id"],
       where: {
         id: document.id,
         ...(lastRevision !== undefined && { revisionCount: lastRevision }),
@@ -127,6 +125,25 @@ export default async function documentUpdater(
     if (!locked && lastRevision !== undefined) {
       throw DocumentConflictError();
     }
+
+    // Apply the markdown to the latest content under the lock, a concurrent
+    // collaborative save may have committed since the document was loaded.
+    if (locked && markdown !== undefined) {
+      document.text = locked.text;
+      document.content = locked.content;
+      document.state = locked.state;
+      document.revisionCount = locked.revisionCount;
+    }
+  }
+
+  if (markdown !== undefined) {
+    document = DocumentHelper.applyMarkdownToDocument(
+      document,
+      markdown,
+      editMode,
+      findText,
+      user.id
+    );
   }
 
   if (deprecatedReason !== undefined) {
